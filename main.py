@@ -1371,28 +1371,62 @@ class HandshakeView(QWidget):
         return "\n".join(divs)
 
     def _kex_reply_html(self, fields):
-        """CSSH KEX_REPLY 卡首页：双证书（签名∥加密）+ random-server + SM2 签名值 + 验签。"""
+        """CSSH KEX_REPLY 卡首页：结构化凭证（证书/裸公钥）+ random-server + 签名 + 验签 + 协商成立。"""
         f = {}
         for k, v in fields:
             f[k] = v
-        divs = [self.__class__._cert_html_inner(f, 1, 2)]
+        divs = []
+        n = f.get("凭证数量") or 0
+        divs.append("<div style='color:#374151'><b>服务端身份凭证</b>：%d 个（%s）</div>"
+                    % (n, _html.escape(str(f.get("凭证模式") or "—"))))
+        for i in range(1, n + 1):
+            kind = f.get("cred%d_类型" % i, "?")
+            ln = f.get("cred%d_长度" % i, "")
+            cv = f.get("cred%d_曲线校验" % i, "")
+            divs.append("<div>凭证 %d：<b>%s</b>（%s%s）</div>"
+                        % (i, _html.escape(str(kind)), _html.escape(str(ln)),
+                           ("，" + _html.escape(str(cv))) if cv else ""))
+            cno = f.get("cred%d_证书编号" % i)
+            if cno:
+                for lab, key in (("主体", "subject"), ("签发者", "issuer"),
+                                 ("签名算法", "sig_algorithm"), ("密钥用途", "key_usage")):
+                    v = f.get("cert%d_%s" % (cno, key))
+                    if v:
+                        divs.append("<div style='margin-left:14px'>↳ %s：%s</div>"
+                                    % (lab, _html.escape(str(v))))
+                nb = f.get("cert%d_not_before" % cno)
+                na = f.get("cert%d_not_after" % cno)
+                if nb or na:
+                    divs.append("<div style='margin-left:14px'>↳ 有效期：%s ~ %s</div>"
+                                % (_html.escape(str(nb or "")), _html.escape(str(na or ""))))
         if f.get("random-server"):
             divs.append("<div><span style='color:#374151'>random-server：</span>"
                         "<span style='font-family:Consolas'>%s</span></div>"
-                        % _html.escape(self._clip(str(f["random-server"]), 24)))
+                        % _html.escape(str(f["random-server"])))
         if f.get("签名值 (DER)"):
-            divs.append("<div><span style='color:#374151'>签名值 (DER，GB/T 35276)：</span>"
+            divs.append("<div><span style='color:#374151'>签名值 (DER)：</span>"
                         "<span style='font-family:Consolas'>%s…</span></div>"
                         % _html.escape(self._clip(str(f["签名值 (DER)"]), 30)))
         if f.get("验签结果"):
-            ok = f["验签结果"]
-            if ok == "通过":
-                badge = "<span style='background:#DCFCE7;color:#15803D;border-radius:3px;padding:0 5px;font-weight:bold'>验签通过 ✓</span>"
-            elif ok == "失败":
-                badge = "<span style='background:#FEE2E2;color:#B91C1C;border-radius:3px;padding:0 5px;font-weight:bold'>验签失败 ✗</span>"
-            else:
-                badge = "<span style='background:#FEF3C7;color:#92400E;border-radius:3px;padding:0 5px;font-weight:bold'>未能验签 ⚠</span>"
-            divs.append("<div><span style='color:#374151'>SM2 验签（M=rc∥rs）：</span>%s</div>" % badge)
+            ok = f.get("验签结果")
+            badge = ("<span style='background:#DCFCE7;color:#15803D;border-radius:3px;padding:0 5px;font-weight:bold'>验签通过 ✓</span>"
+                     if ok == "通过" else
+                     "<span style='background:#FEE2E2;color:#B91C1C;border-radius:3px;padding:0 5px;font-weight:bold'>验签失败 ✗</span>"
+                     if ok == "失败" else
+                     "<span style='background:#FEF3C7;color:#92400E;border-radius:3px;padding:0 5px;font-weight:bold'>未能验签 ⚠</span>")
+            used = f.get("验签所用凭证")
+            divs.append("<div><span style='color:#374151'>SM2 验签（M=rc∥rs%s）：</span>%s</div>"
+                        % (("，使用 " + _html.escape(str(used))) if used else "", badge))
+        if f.get("协商成立"):
+            est = f.get("协商成立")
+            eb = ("<span style='background:#DCFCE7;color:#15803D;border-radius:3px;padding:0 5px;font-weight:bold'>协商成立 ✓</span>"
+                  if est == "成立" else
+                  "<span style='background:#FEE2E2;color:#B91C1C;border-radius:3px;padding:0 5px;font-weight:bold'>协商未成立 ✗</span>"
+                  if est == "未成立" else
+                  "<span style='background:#FEF3C7;color:#92400E;border-radius:3px;padding:0 5px;font-weight:bold'>无法判断 ⚠</span>")
+            divs.append("<div><span style='color:#374151'>协商成立：</span>%s "
+                        "<span style='color:#6b7280'>%s</span></div>"
+                        % (eb, _html.escape(str(f.get("协商成立说明") or ""))))
         return "\n".join(divs)
 
     @staticmethod
@@ -1973,6 +2007,7 @@ class PcapTab(QWidget):
         self._file_summary = ""     # 文件概述（单行，供 info_label）
         self._summary_html = ""     # 当前「协商过程总结」HTML（供弹窗显示）
         self._summary_title = "协商过程总结"
+        self._capture_stats = None
         root = QVBoxLayout(self)
         self.setAcceptDrops(True)   # 支持把 pcap / pcapng 直接拖到本页加载
 
@@ -2236,6 +2271,7 @@ class PcapTab(QWidget):
                 self._all_rows = a['rows']
                 self._all_pkts = self._pkts[:len(self._all_rows)]
                 self._streams = pre_streams
+                self._capture_stats = None
                 self._row_flow = []
                 self.flow_combo.clear()
                 self.cmb_proto.setCurrentIndex(0)
@@ -2295,6 +2331,11 @@ class PcapTab(QWidget):
             except Exception as e:
                 self._streams = {}
                 QMessageBox.warning(self, "流解析失败", str(e))
+        if getattr(self, "_capture_stats", None) is None and self._pkts:
+            try:
+                self._capture_stats = packet_parser.capture_stats(self._pkts, self._streams)
+            except Exception:
+                self._capture_stats = {}
         if not self._row_flow and self._all_pkts:
             self._row_flow = []
             for pkt in self._all_pkts:
@@ -2341,6 +2382,19 @@ class PcapTab(QWidget):
                                  "点消息框或「关键参数」按钮查看详情")
         else:
             self.hs_hint.setText("② 仅展示 ClientHello → Server Finished 关键协商包；点消息框或「关键参数」按钮查看详情")
+        # 抓包会话统计（协议分布 + 未识别会话，避免"只报识别出的会话"）
+        st = getattr(self, "_capture_stats", None) or {}
+        if st:
+            parts = ["%s %d" % (k, v) for k, v in
+                     sorted((st.get("counts") or {}).items(), key=lambda kv: -kv[1])]
+            extra = ("；抓包会话：%s" % " / ".join(parts)) if parts else ""
+            if st.get("unidentified"):
+                tops = "，".join("%s×%d" % (sig, n) for sig, n in
+                                (st.get("top_signatures") or [])[:3])
+                extra += ("；未识别 %d 个 TCP 会话%s"
+                          % (st["unidentified"], ("（首字节 %s）" % tops) if tops else ""))
+            if extra:
+                self.hs_hint.setText(self.hs_hint.text() + extra)
         if len(sets_) == 0:
             self.handshake_view.set_sequence("", "", [{"seq": 1, "dir": "c->s", "kind": "…",
                 "title": "未识别到握手消息会话", "detail": "本pcap未解析出 TLS / TLCP / SSH / CSSH 会话",

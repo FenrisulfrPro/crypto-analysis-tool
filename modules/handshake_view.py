@@ -320,87 +320,160 @@ def _ssh_summary_html(fd):
 
 
 def _cssh_summary_inner(client, server, events):
-    """CSSH 协商总结：协商算法（只高亮国密项）、Cookie、双证书、SM2 验签（含签名值）。
-
-    事件为 set_to_events 后的 CSSH 时序事件（fields 为 [(k, v)]）。"""
-    from html import escape
+    """CSSH 抓包鉴定总结（对齐 skill 六项）：客户端/服务端/协议/算法/验签/凭证，
+    并单列「协商成立」、enc(K) 布局、凭证明细与 GM/T 0129 简版合规。"""
+    from html import escape as esc
     try:
         from . import cssh_parser as _cssh
     except Exception:
         return "<span style='color:#9ca3af'>CSSH 解析模块不可用</span>"
-    esc = escape
-    rows = []
-    f = {}
+
+    def as_dict(e):
+        return dict(e.get("fields") or [])
+
+    by_title = {}
     for e in events or []:
         t = e.get("title") or ""
         if t:
-            f.setdefault(t, []).append(dict(e.get("fields") or []))
+            by_title.setdefault(t, []).append(e)
 
-    ver = []
-    for fd in f.get("版本交换", []):
-        if fd.get("版本串"):
-            ver.append(esc(fd["版本串"]))
-    if ver:
-        rows.append("版本：%s" % "　·　".join(ver))
+    def first(title):
+        lst = by_title.get(title) or []
+        return as_dict(lst[0]) if lst else {}
 
-    kx = f.get("KEXINIT", [])
+    kx = [as_dict(e) for e in (by_title.get("KEXINIT") or [])]
+    rep = first("KEX_REPLY")
+    kex = first("KEX")
+
+    cver = sver = ""
+    for e in by_title.get("版本交换", []):
+        v = as_dict(e).get("版本串") or ""
+        if e.get("dir") == "c->s":
+            cver = v
+        else:
+            sver = v
+
+    rows = []
+    rows.append(_kv_block("客户端 / 服务端", "%s ⇄ %s" % (esc(client or "?"), esc(server or "?"))))
+    rows.append(_kv_block("协议", "CSSH（国密 SSH，GM/T 0129-2023）<br>"
+                                   "客户端版本串 %s；服务端版本串 %s"
+                        % (esc(cver or "?"), esc(sver or "?"))))
+    algs = []
     if kx:
-        row = []
-        for key, lab in (("密钥交换算法", "KEX"), ("加密算法(客户端→服务端)", "加密"),
-                         ("MAC 算法(客户端→服务端)", "MAC")):
-            fd = next((d for d in kx if d.get(key)), None)
-            if fd and fd.get(key) and str(fd[key]).strip() and str(fd[key]) != "(空)":
-                row.append("%s %s" % (lab, _cssh.highlight_algs(fd[key])))
-        if row:
-            rows.append("<b>协商算法</b>（只高亮国密算法）：<br>" + "<br>".join("&nbsp;&nbsp;" + r for r in row))
-    ck = next((d.get("Cookie 随机数") for d in kx if d.get("Cookie 随机数")), None)
-    if ck:
-        rows.append("Cookie(C)=%s" % esc(ck))
+        for key, lab in (("密钥交换算法", "KEX"), ("服务端主机密钥算法", "hostkey"),
+                         ("加密算法(客户端→服务端)", "加密"), ("MAC 算法(客户端→服务端)", "MAC")):
+            d = next((x for x in kx if x.get(key)), None)
+            if d and d.get(key):
+                algs.append("%s：%s" % (lab, _cssh.highlight_algs(d[key])))
+    rows.append(_kv_block("算法", "<br>".join(algs) or "（未捕获 KEXINIT）"))
 
-    req = next(iter(f.get("KEX_REQUEST", [])), {})
-    rep = next(iter(f.get("KEX_REPLY", [])), {})
-    rc = req.get("random-client") or ""
-    rs = rep.get("random-server") or ""
-    sig = rep.get("签名值 (DER)") or ""
-    if rc or rs or sig:
-        pu = rep.get("签名公钥") or ""
-        fdv = {
-            "验签结果": rep.get("验签结果"),
-            "签名算法": "SM2 with SM3（用户标识 1234567812345678）",
-            "签名证书": rep.get("cert1_subject") or "",
-            "待签名数据": "random-client(8) ∥ random-server(8) = 16 字节",
-            "待签名数据HEX": (rc or "") + (rs or ""),
-            "签名值": sig,
-            "签名公钥": ("SM2 公钥点（完整，%d 字节）%s" % (len(pu) // 2, pu)) if pu else "",
-            "验签详情": rep.get("验签详情") or "",
-        }
-        rows.append(_verify_html(fdv, "服务端身份鉴别（SM2 验签）"))
+    if rep:
+        ok = rep.get("验签结果")
+        badge = _verify_badge(ok if ok in ("通过", "失败") else "不可用")
+        rows.append(_kv_block("验签", "%s　SM2 over random-client‖random-server<br>%s"
+                              % (badge, esc(str(rep.get("验签详情") or "")))))
 
-    certs = []
-    flds = next(iter(f.get("KEX_REPLY", [])), {})
-    if flds.get("cert_chain_count"):
-        for i in (1, 2):
-            sub = flds.get("cert%d_subject" % i)
-            if sub is not None:
-                certs.append((i, sub, flds.get("cert%d_key_usage" % i, "")))
-    for i, sub, ku in certs:
-        rows.append("服务端证书%d：主体 %s（密钥用途 %s）" % (i, esc(str(sub)), esc(str(ku))))
-    if len(certs) == 2 and str(certs[0][1]) == str(certs[1][1]):
-        rows.append("<span style='color:#15803D'>双证书主体一致 ✓</span>")
-    if certs and "数字签名" not in str(certs[0][2]):
-        rows.append("<span style='color:#B45309'>注：签名证书 keyUsage 未声明「数字签名」（GB/T 38540 加密证书格式如实解析，实际仍承担签名）</span>")
+        ncred = rep.get("凭证数量") or 0
+        mode = rep.get("凭证模式") or "—"
+        cred_rows = []
+        for i in range(1, ncred + 1):
+            kind = rep.get("cred%d_类型" % i, "?")
+            ln = rep.get("cred%d_长度" % i, "")
+            cv = rep.get("cred%d_曲线校验" % i, "")
+            extra = []
+            cno = rep.get("cred%d_证书编号" % i)
+            if cno:
+                for lab, key in (("主体", "subject"), ("签发者", "issuer"),
+                                 ("签名算法", "sig_algorithm"), ("密钥用途", "key_usage")):
+                    v = rep.get("cert%d_%s" % (cno, key))
+                    if v:
+                        extra.append("%s %s" % (lab, esc(str(v))))
+                nb = rep.get("cert%d_not_before" % cno)
+                na = rep.get("cert%d_not_after" % cno)
+                if nb or na:
+                    extra.append("有效期 %s ~ %s" % (esc(str(nb or "")), esc(str(na or ""))))
+            cred_rows.append("凭证 %d：%s（%s%s）%s" % (
+                i, esc(str(kind)), esc(str(ln)), ("，" + esc(str(cv))) if cv else "",
+                ("<br>" + "<br>".join("　· " + x for x in extra)) if extra else ""))
+        abnormal = any("无法识别" in str(rep.get("cred%d_类型" % i)) or
+                       "✗" in str(rep.get("cred%d_曲线校验" % i, ""))
+                       for i in range(1, ncred + 1))
+        verdict = ("⚠ 存在解析/校验异常" if abnormal or not ncred else "✅ 正常且可解析")
+        rows.append(_kv_block("凭证（双证书 / 裸公钥）", "%s：%s<br>%s"
+                              % (verdict, esc(str(mode)), "<br>".join(cred_rows))))
 
-    kxfd = next((d for d in f.get("KEX", []) if d.get("enc(K)（SM2 加密主密钥）")), None)
-    if kxfd:
-        ek = kxfd["enc(K)（SM2 加密主密钥）"]
-        rows.append(_code_block("enc(K)（SM2 加密主密钥，%d 字节，完整 HEX）" % (len(str(ek)) // 2),
-                                ek))
-    return "<br>".join(rows)
+        est = rep.get("协商成立") or "无法判断"
+        est_badge = {"成立": _badge("协商成立 ✓", "#DCFCE7", "#15803D", "#BBF7D0"),
+                     "未成立": _badge("协商未成立 ✗", "#FEE2E2", "#B91C1C", "#FECACA")
+                     }.get(est, _badge("无法判断 ⚠", "#FEF3C7", "#92400E", "#FDE68A"))
+        rows.append(_kv_block("协商成立（验签通过 ≠ 协商成立）",
+                              "%s　%s" % (est_badge, esc(str(rep.get("协商成立说明") or "")))))
+
+        if rep.get("签名值 (DER)"):
+            rows.append(_code_block("签名值（完整 HEX）", rep["签名值 (DER)"]))
+        if rep.get("待签名数据"):
+            rows.append(_code_block("待签名数据（完整 HEX）", rep["待签名数据"]))
+
+    if kex:
+        ek_len = len(kex.get("enc(K)（SM2 加密主密钥）") or "") // 2
+        rows.append(_kv_block("enc(K)", "%d 字节，布局 %s；C1 %s<br>%s" % (
+            ek_len, esc(str(kex.get("enc(K) 布局") or "?")),
+            esc(str(kex.get("enc(K) C1 曲线校验") or "?")),
+            esc(str(kex.get("enc(K) 说明") or "")))))
+
+    # GM/T 0129 简版合规
+    title_mt = {"版本交换": 0, "KEXINIT": 20, "KEX_REQUEST": 200, "KEX_REPLY": 201,
+                "KEX": 202, "NEWKEYS": 21}
+    pmsgs = [{"dir": "A->B" if e.get("dir") == "c->s" else "B->A",
+              "mt": title_mt.get(e.get("title")), "fields": as_dict(e)} for e in events or []]
+    try:
+        comp = _cssh.compliance_check(pmsgs, "A->B")
+        vmap = {"CONFORMANT": ("符合", "#15803D"),
+                "CONFORMANT-WITH-WARNINGS": ("符合（有告警）", "#B45309"),
+                "NON-CONFORMANT": ("不符合", "#B91C1C"),
+                "INCOMPLETE": ("不完整", "#B91C1C")}
+        vt, vc = vmap.get(comp["verdict"], (comp["verdict"], "#374151"))
+        extra = []
+        if comp["fails"]:
+            extra.append("不通过项 %s" % "、".join(comp["fails"]))
+        if comp["warns"]:
+            extra.append("告警项 %s" % "、".join(comp["warns"]))
+        rows.append(_kv_block("GM/T 0129 合规（简版）",
+                              "<b style='color:%s'>%s</b>（%d 分）%s" % (
+                                  vc, esc(vt), comp["score"],
+                                  ("<br>" + "<br>".join(extra)) if extra else "")))
+    except Exception:
+        pass
+    return "".join(rows)
+
+
+def _mismatch_summary_inner(client, server, events):
+    """标准 SSH ↔ 国密 CSSH 版本串不兼容：给出两侧版本串与结论。"""
+    from html import escape as esc
+    cli = srv = ""
+    for e in events or []:
+        if e.get("title") != "版本交换":
+            continue
+        v = dict(e.get("fields") or []).get("版本串") or e.get("summary") or ""
+        if e.get("dir") == "c->s":
+            cli = v
+        else:
+            srv = v
+    rows = [
+        _kv_block("客户端版本串", esc(cli or "?")),
+        _kv_block("服务端版本串", esc(srv or "?")),
+        _kv_block("结论", "<b style='color:#B91C1C'>协议不匹配</b>：两侧版本串前缀不同"
+                          "（标准 SSH ↔ 国密 CSSH），握手在版本交换后终止，不会出现 KEXINIT，"
+                          "无法进行验签。"),
+    ]
+    return "".join(rows)
 
 
 def _summary_inner(client, server, events, proto=""):
     """生成单段协商总结的正文（协商版本/套件/服务端证书），不含外层容器与标题行。"""
     from html import escape
+    if proto == "MISMATCH":
+        return _mismatch_summary_inner(client, server, events)
     f_client = None   # ClientHello fields
     f_server = None   # ServerHello fields
     f_cert = None   # Certificate fields（取第一张）
@@ -913,8 +986,6 @@ def negotiation_sets(flows):
         if not _flow_completed(evs) or fin is None:
             continue
         completed.append((key, fl, evs, fin))
-    if not completed:
-        return []
     completed.sort(key=lambda x: x[3])
 
     peers, order = {}, []
@@ -963,14 +1034,16 @@ def negotiation_sets(flows):
             "proto": "TLCP", "client": fl0.get("client"), "server": fl0.get("server"),
             "phases": phases,
         })
-    # TLS / SSH / CSSH：每个协议各取包序第一个完成协商的会话
-    # （TLCP 已在上方按对端成组，不再单列；这样多协议抓包时不会互相挤掉，
-    #   例：tp10ssh04.pcap 有 119 个 TLS 会话 + 1 个 CSSH 会话，此前只显示 TLS）
+    # 每协议首个完成会话：TLS / SSH 各一；CSSH 列全部（上限 20）；TLCP 已在上面分组
     picked_proto = set()
+    cssh_done = []
     for key, fl, evs, fin in completed:
         if key in used or fl.get("proto") == "TLCP":
             continue
         proto = fl.get("proto", "?")
+        if proto == "CSSH":
+            cssh_done.append((key, fl))
+            continue
         if proto in picked_proto:
             continue
         picked_proto.add(proto)
@@ -980,12 +1053,33 @@ def negotiation_sets(flows):
             "phases": [{"label": "密钥协商", "key": key,
                         "client": fl.get("client"), "server": fl.get("server")}],
         })
-    # 完成协商的会话按抓包顺序排列（各阶段完成点最小包号升序）
+    # CSSH：列出全部完成会话（国密 SSH 抓包通常就是分析对象）
+    for key, fl in cssh_done[:20]:
+        sets_.append({
+            "label": "%s → %s · CSSH 协商" % (fl.get("client"), fl.get("server")),
+            "proto": "CSSH", "client": fl.get("client"), "server": fl.get("server"),
+            "phases": [{"label": "密钥协商", "key": key,
+                        "client": fl.get("client"), "server": fl.get("server")}],
+        })
+    # 完成协商的会话按抓包顺序排列
     sets_.sort(key=lambda s: _set_min_fin(s, flows))
 
-    # 候补：不完整的 CSSH 会话（已收到 KEX_REPLY 但未协商出 NEWKEYS，
-    # 例如客户端在收到应答后即断开），统一排在完成会话之后，便于直接查看
-    # （例：tp10ssh04.pcap 中 No.28535 起的那条会话）。
+    # 版本串不兼容（标准 SSH ↔ 国密 CSSH）：单独列为 MISMATCH（最多 5 条）
+    mm = 0
+    for key, fl in (flows or {}).items():
+        if fl.get("proto") != "MISMATCH" or key in used:
+            continue
+        sets_.append({
+            "label": "%s → %s · 协议不匹配（SSH ↔ CSSH）" % (fl.get("client"), fl.get("server")),
+            "proto": "MISMATCH", "client": fl.get("client"), "server": fl.get("server"),
+            "phases": [{"label": "版本交换", "key": key,
+                        "client": fl.get("client"), "server": fl.get("server")}],
+        })
+        mm += 1
+        if mm >= 5:
+            break
+
+    # 候补：不完整的 CSSH 会话（已收到 KEX_REPLY 但未协商出 NEWKEYS），排在完成会话之后
     added_keys = {p.get("key") for s in sets_ for p in (s.get("phases") or [])}
     tail = []
     for key, fl in (flows or {}).items():

@@ -799,6 +799,42 @@ def analyze_streams(pkts) -> dict:
                               "stream": stream_idx.get(key),
                               "frames": stream_frames.get(key),
                               "messages": msgs}
+        # 版本串前缀不匹配（标准 SSH 客户端 × CSSH 服务端）：单独归为 MISMATCH
+        if key not in flows:
+            ab_cssh = ab.startswith(b"CSSH-1.0")
+            ba_cssh = ba.startswith(b"CSSH-1.0")
+            ab_ssh = ab.startswith(b"SSH-")
+            ba_ssh = ba.startswith(b"SSH-")
+            if (ab_cssh and ba_ssh) or (ba_cssh and ab_ssh):
+                a, ap, b, bp = key
+                client, server = ("%s:%d" % (a, ap)), ("%s:%d" % (b, bp))
+
+                def _banner_line(data):
+                    nl = data.find(b"\n")
+                    return data[:nl].rstrip(b"\r").decode("utf-8", "replace")
+
+                if ba_cssh:      # A->B 是标准 SSH（客户端），B->A 是 CSSH（服务端）
+                    cli_side, srv_side = "A->B", "B->A"
+                    cli_banner, srv_banner = _banner_line(ab), _banner_line(ba)
+                else:
+                    cli_side, srv_side = "B->A", "A->B"
+                    cli_banner, srv_banner = _banner_line(ba), _banner_line(ab)
+                    client, server = server, client
+                no_a = min((f.get("ab_num") or {0: None}).values())
+                no_b = min((f.get("ba_num") or {0: None}).values())
+                msgs = [
+                    {"dir": cli_side, "proto": "MISMATCH", "type": "版本交换", "mt": 0,
+                     "summary": cli_banner, "no": no_a if cli_side == "A->B" else no_b,
+                     "fields": {"版本串": cli_banner}},
+                    {"dir": srv_side, "proto": "MISMATCH", "type": "版本交换", "mt": 0,
+                     "summary": srv_banner, "no": no_b if srv_side == "B->A" else no_a,
+                     "fields": {"版本串": srv_banner}},
+                ]
+                flows[key] = {"client": client, "server": server, "proto": "MISMATCH",
+                              "cdir": cli_side, "client_version": cli_banner,
+                              "server_version": srv_banner,
+                              "stream": stream_idx.get(key), "frames": stream_frames.get(key),
+                              "messages": msgs}
         # CSSH（GM/T 0129-2023 国密 SSH）：按版本串识别，走 cssh_parser 专用解析
         if key not in flows and (ab.startswith(b"CSSH-1.0") or ba.startswith(b"CSSH-1.0")):
             from . import cssh_parser as _cssh
@@ -817,6 +853,45 @@ def analyze_streams(pkts) -> dict:
                               "frames": stream_frames.get(key),
                               "messages": msgs}
     return flows
+
+
+def capture_stats(pkts, flows=None) -> dict:
+    """会话统计：协议分布 + 未识别 TCP 会话数 + 首 4 字节指纹（"不要只报识别出的会话"）。"""
+    if flows is None:
+        flows = analyze_streams(pkts)
+    counts = {}
+    for fl in flows.values():
+        p = fl.get("proto", "?")
+        counts[p] = counts.get(p, 0) + 1
+    first = {}
+    for p in pkts:
+        try:
+            k = _tl._flow_key(p)
+        except Exception:
+            continue
+        if k is None:
+            continue
+        if k in first and first[k]:
+            continue
+        try:
+            pay = bytes(p[TCP].payload)
+        except Exception:
+            pay = b""
+        if pay:
+            first[k] = pay[:4]
+        else:
+            first.setdefault(k, b"")
+    unidentified = 0
+    sigs = {}
+    for k, head in first.items():
+        if k in flows:
+            continue
+        unidentified += 1
+        sig = head.hex() if head else "空"
+        sigs[sig] = sigs.get(sig, 0) + 1
+    top = sorted(sigs.items(), key=lambda kv: -kv[1])[:5]
+    return {"counts": counts, "unidentified": unidentified,
+            "top_signatures": top, "total_flows": len(first)}
 
 
 def _ssh_segs(f, d):

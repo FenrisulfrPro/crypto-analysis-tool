@@ -21,6 +21,7 @@ import androidx.webkit.WebViewAssetLoader;
 
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
 
 import org.json.JSONObject;
 
@@ -50,6 +51,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Log.i(TAG, "onCreate");
+        // Chaquopy 必须显式启动（否则 Python.getInstance() 抛 GenericPlatform on Android）
+        if (!Python.isStarted()) {
+            Python.start(new AndroidPlatform(this));
+            Log.i(TAG, "Python.start done");
+        }
         web = new WebView(this);
         setContentView(web);
 

@@ -158,3 +158,13 @@ main { flex: 1 1 auto; position: relative; overflow: hidden; }
   .stats { display: none; }
   .seq { padding-bottom: 16px; }
 }
+
+
+/* 多会话标签按钮（替代原生下拉） */
+#sessionTabs { display: flex; gap: 4px; overflow: hidden; max-width: 44vw; }
+#sessionTabs .tab {
+  padding: 3px 10px; font-size: 12px; font-weight: 600; line-height: 1.2;
+  border-radius: 6px; background: #eef2ff; border: 1px solid #c7d2fe; color: #1d4ed8;
+  white-space: nowrap;
+}
+#sessionTabs .tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }

@@ -33,29 +33,34 @@
     if (!d || !d.sessions || !d.sessions.length) {
       showEmpty(true);
       setBusy(false);
-      $("sessions").disabled = true;
-      $("sessions").classList.add("hidden");
+      $("sessionTabs").innerHTML = "";
+      $("sessionTabs").classList.add("hidden");
       $("btnSummary").disabled = true;
       if (d && d.error) alert(d.error);
       return;
     }
     showEmpty(false);
-    $("sessions").disabled = false;
     $("btnSummary").disabled = false;
     renderStats(d.stats);
-    const sel = $("sessions");
-    sel.innerHTML = "";
-    d.sessions.forEach((s, i) => {
-      const opt = document.createElement("option");
-      opt.value = i;
-      opt.textContent = (s.proto ? "[" + s.proto + "] " : "") + (s.label || "协商");
-      sel.appendChild(opt);
-    });
-    sel.value = state.cur;
-    // 只有 1 个会话时隐藏选择器（多会话才有切换意义）
-    sel.classList.toggle("hidden", d.sessions.length <= 1);
+    renderSessionTabs();
     showSession(state.cur);
     setBusy(false);
+  }
+
+  /** 多会话时的标签按钮（避免 WebView 原生 select 在部分机型不触发 change） */
+  function renderSessionTabs() {
+    const box = $("sessionTabs");
+    box.innerHTML = "";
+    const list = (state.data && state.data.sessions) || [];
+    box.classList.toggle("hidden", list.length <= 1);
+    list.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "tab" + (i === state.cur ? " active" : "");
+      b.dataset.idx = String(i);
+      b.textContent = (s.proto || "?") + (s.incomplete ? "*" : "");
+      b.title = s.label || "";
+      box.appendChild(b);
+    });
   }
 
   function showSession(i) {
@@ -63,14 +68,18 @@
     const s = state.data.sessions[i];
     $("diagram").innerHTML = s.diagram || "";
     $("diagram").scrollTop = 0;
+    const box = $("sessionTabs");
+    Array.prototype.forEach.call(box.children, (b) => {
+      b.classList.toggle("active", parseInt(b.dataset.idx, 10) === i);
+    });
   }
 
   /** 清空当前结果（不重启 App 即可导入另一个抓包） */
   function clearView() {
     state.data = null;
     state.cur = 0;
-    $("sessions").innerHTML = "";
-    $("sessions").disabled = true;
+    $("sessionTabs").innerHTML = "";
+    $("sessionTabs").classList.add("hidden");
     $("diagram").innerHTML = "";
     $("stats").textContent = "";
     $("btnSummary").disabled = true;
@@ -108,7 +117,11 @@
     openSheet("关键参数 · " + (s.label || ""), (s.details || [])[idx] || "（无详情）");
   });
 
-  $("sessions").addEventListener("change", (e) => showSession(parseInt(e.target.value, 10)));
+  $("sessionTabs").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".tab");
+    if (!b) return;
+    showSession(parseInt(b.dataset.idx, 10));
+  });
   $("btnSummary").addEventListener("click", () => {
     const s = (state.data && state.data.sessions || [])[state.cur];
     if (s) openModal("协商总结", s.summary || "（无总结）");
@@ -170,8 +183,8 @@
     $("btnOpen").textContent = "预览模式";
     render();
   } else {
-    $("sessions").disabled = true;
-    $("sessions").classList.add("hidden");
+    $("sessionTabs").innerHTML = "";
+    $("sessionTabs").classList.add("hidden");
     $("btnSummary").disabled = true;
     showEmpty(true);
   }

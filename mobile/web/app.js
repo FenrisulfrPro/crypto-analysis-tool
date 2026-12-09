@@ -33,10 +33,14 @@
     if (!d || !d.sessions || !d.sessions.length) {
       showEmpty(true);
       setBusy(false);
+      $("sessions").disabled = true;
+      $("btnSummary").disabled = true;
       if (d && d.error) alert(d.error);
       return;
     }
     showEmpty(false);
+    $("sessions").disabled = false;
+    $("btnSummary").disabled = false;
     renderStats(d.stats);
     const sel = $("sessions");
     sel.innerHTML = "";
@@ -56,6 +60,20 @@
     const s = state.data.sessions[i];
     $("diagram").innerHTML = s.diagram || "";
     $("diagram").scrollTop = 0;
+  }
+
+  /** 清空当前结果（不重启 App 即可导入另一个抓包） */
+  function clearView() {
+    state.data = null;
+    state.cur = 0;
+    $("sessions").innerHTML = "";
+    $("sessions").disabled = true;
+    $("diagram").innerHTML = "";
+    $("stats").textContent = "";
+    $("btnSummary").disabled = true;
+    $("sheet").classList.add("hidden");
+    $("modal").classList.add("hidden");
+    showEmpty(true);
   }
 
   function openSheet(title, html) {
@@ -93,6 +111,7 @@
     if (s) openModal("协商总结", s.summary || "（无总结）");
   });
   $("sheetClose").addEventListener("click", () => $("sheet").classList.add("hidden"));
+  $("btnClear").addEventListener("click", clearView);
   $("modalClose").addEventListener("click", () => $("modal").classList.add("hidden"));
   $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("modal").classList.add("hidden"); });
 
@@ -148,6 +167,8 @@
     $("btnOpen").textContent = "预览模式";
     render();
   } else {
+    $("sessions").disabled = true;
+    $("btnSummary").disabled = true;
     showEmpty(true);
   }
 })();

@@ -92,12 +92,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Android SDK packages (preinstalled runner SDK)
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "sdk=$SDK"
+          SDKM=$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: "8.7"
       - name: Build APK (Chaquopy)
-        run: gradle -p mobile/android assembleDebug --no-daemon --stacktrace
+        run: gradle -p mobile/android assembleDebug --no-daemon --stacktrace -Pchaquopy.buildPython=python3.11
       - name: Rename APK
         run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk CryptoAnalysisTool-android.apk
       - uses: actions/upload-artifact@v4

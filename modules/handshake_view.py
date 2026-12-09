@@ -729,13 +729,14 @@ def event_detail_html(ev) -> str:
     from html import escape
     dir_txt = "客户端 → 服务端" if ev.get("dir") == "c->s" else "服务端 → 客户端"
     meta = ["方向：%s" % escape(dir_txt), "协议：%s" % escape(str(ev.get("kind", "")))]
-    if ev.get("no") is not None:
-        meta.append("原始包号：%s" % escape(str(ev["no"])))
     if ev.get("ts") is not None:
         meta.append("时间(s)：%.4f" % ev["ts"])
-    head = _card("<b style='font-size:13px;color:#1F2937'>〔#%s〕%s</b><br>"
+    # 标题前显示**真实抓包包号**（与 Wireshark No. 一致）；无包号时退回序号
+    no = ev.get("no")
+    tag = ("#%s" % no) if no is not None else ("#%s" % ev.get("seq", ""))
+    head = _card("<b style='font-size:13px;color:#1F2937'>〔%s〕%s</b><br>"
                  "<span style='color:%s;font-size:11px'>%s</span>"
-                 % (escape(str(ev.get("seq", ""))), escape(str(ev.get("title", ""))),
+                 % (escape(str(tag)), escape(str(ev.get("title", ""))),
                     LABEL_COLOR, "　".join(meta)), accent=ACCENT_BLUE)
     fields = ev.get("fields") or []
     blocks = []

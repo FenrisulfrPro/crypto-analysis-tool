@@ -18,7 +18,7 @@ android {
         }
     }
 
-    // 把 mobile/web 拷进 assets/web（避免在仓库里重复一份）
+    // mobile/web → assets/web（避免仓库里重复一份）
     sourceSets {
         main {
             assets.srcDirs += file("$buildDir/generated/webassets")
@@ -39,6 +39,20 @@ def copyWebAssets = tasks.register("copyWebAssets", Copy) {
     from rootProject.file("../web")
     into file("$buildDir/generated/webassets/web")
 }
+
+// 把仓库根目录的 modules/ 暂存到独立目录：
+// 避免把 app/build 等输出目录当成 Python 源码输入（Gradle 隐式依赖校验会报错）。
+def pyStageDir = file("$buildDir/stage/python")
+def syncPySources = tasks.register("syncPySources", Sync) {
+    from(rootProject.file("../../modules")) {
+        into "modules"
+    }
+    into pyStageDir
+}
+
+tasks.matching { it.name.toLowerCase().contains("pythonsources") }.configureEach {
+    dependsOn(syncPySources)
+}
 tasks.named("preBuild").configure { dependsOn(copyWebAssets) }
 
 chaquopy {
@@ -53,8 +67,7 @@ chaquopy {
     }
     sourceSets {
         getByName("main") {
-            // 复用仓库根目录的 modules/（协议分析纯 Python 模块）
-            srcDirs = [rootProject.file("../.."), file("src/main/python")]
+            srcDirs = [pyStageDir]
         }
     }
 }

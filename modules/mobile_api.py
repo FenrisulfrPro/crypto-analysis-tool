@@ -14,14 +14,71 @@ MAX_BYTES = 160 * 1024 * 1024      # 160MB 上限（超过给出提示）
 MAX_SESSIONS = 30                   # 会话下拉上限
 MAX_EVENTS = 200                    # 单会话消息上限（set_to_events 内已限 120）
 
-# Android 上没有 netlink 权限，而 scapy.arch 在导入时会调用 _set_conf_sockets()
-# 枚举网卡 → PermissionError。这里在任何 scapy 子模块导入前先把它置空。
-# （本工具只做离线 pcap 解析，不需要套接字/网卡枚举）
-try:
-    import scapy.config as _scapy_config
-    _scapy_config._set_conf_sockets = lambda *a, **k: None
-except Exception:
-    pass
+# Android 上没有 netlink 权限；scapy 在导入 arch/route 时会枚举网卡与路由表
+# （scapy.arch._set_conf_sockets / scapy.route.Route()），在 Android 上抛 PermissionError。
+# 本工具只做离线 pcap 解析，不需要套接字与路由，这里在导入任何 scapy 子模块前装一个最小桩。
+def _install_scapy_offline_stub():
+    import sys
+    import types
+    try:
+        import scapy.config as _sc
+    except Exception:
+        return
+    _sc._set_conf_sockets = lambda *a, **k: None
+    if "scapy.route" in sys.modules:
+        return
+
+    class _Route(object):
+        routes = []
+        routes6 = []
+
+        def __init__(self, *a, **k):
+            pass
+
+        def resync(self, *a, **k):
+            return None
+
+        def route(self, *a, **k):
+            return ("0.0.0.0", "0.0.0.0", "0.0.0.0", "0.0.0.0", "lo", 0)
+
+        def get_if_bcast(self, *a, **k):
+            return []
+
+    class _Ifaces(object):
+        def __iter__(self):
+            return iter(())
+
+        def __len__(self):
+            return 0
+
+        def __getitem__(self, k):
+            raise KeyError(k)
+
+        def reload(self, *a, **k):
+            return None
+
+        def devlist(self):
+            return []
+
+        def dev_from_index(self, *a, **k):
+            return None
+
+        def dev_from_name(self, *a, **k):
+            return None
+
+        def load_confiface(self, *a, **k):
+            return None
+
+    m = types.ModuleType("scapy.route")
+    m.Route = _Route
+    m.Route6 = _Route
+    m.conf = _sc.conf
+    sys.modules["scapy.route"] = m
+    _sc.conf.route = _Route()
+    _sc.conf.ifaces = _Ifaces()
+
+
+_install_scapy_offline_stub()
 
 from . import packet_parser, handshake_view, cert_html, mobile_view  # noqa: E402
 

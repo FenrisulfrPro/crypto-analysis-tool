@@ -54,7 +54,7 @@ main { flex: 1 1 auto; position: relative; overflow: hidden; }
   padding: 3px 10px; font-size: 12px; line-height: 1.25; }
 .lane-name.left { justify-self: start; border-left: 4px solid #38bdf8; }
 .lane-name.right { justify-self: end; border-left: 4px solid #fb7185; }
-.lane-name small { display: block; color: var(--muted); font-size: 10px; }
+.lane-name small { display: inline; margin-left: 6px; color: var(--muted); font-size: 10px; }
 
 .rows { position: relative; }
 .rows::before {

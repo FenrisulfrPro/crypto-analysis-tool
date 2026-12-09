@@ -37,14 +37,15 @@ def diagram_html(client, server, events, event_certs=None):
             continue
         title = escape(str(e.get("title") or ""))
         detail = escape(str(e.get("detail") or ""))
-        btns = ['<button class="btn" data-ev="%d">关键参数</button>' % i]
+        btns = []
         for ci, label in event_certs.get(i, []):
             btns.append('<button class="btn cert" data-ev="%d" data-cert="%d">%s</button>'
                         % (i, ci, escape(str(label))))
+        btns_html = ('<div class="c-btns">%s</div>' % "".join(btns)) if btns else ""
         card = ('<div class="card" data-ev="%d">'
                 '<div class="c-title">%s</div><div class="c-detail">%s</div>'
-                '<div class="c-note">%s</div><div class="c-btns">%s</div></div>'
-                % (i, title, detail, escape(_note(e)), "".join(btns)))
+                '<div class="c-note">%s</div>%s</div>'
+                % (i, title, detail, escape(_note(e)), btns_html))
         is_c = (d == "c->s")
         out.append('<div class="row %s">'
                    '<div class="cell left">%s</div>'

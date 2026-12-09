@@ -29,7 +29,19 @@ android {
             useLegacyPackaging true
         }
     }
+    // 固定开发签名（内部调试分发用），避免 CI 每次用临时 debug 签名导致无法覆盖安装
+    signingConfigs {
+        debug {
+            storeFile file("../keystore/cat-debug.keystore")
+            storePassword "catdebug123"
+            keyAlias "catdebug"
+            keyPassword "catdebug123"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
         }

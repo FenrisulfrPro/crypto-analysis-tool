@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>密码分析工具 · 协议分析</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">密码分析工具<span>· 协议分析</span></div>
+  <button id="btnOpen" class="primary">打开抓包…</button>
+  <select id="sessions" title="选择会话"></select>
+  <button id="btnSummary">协商总结</button>
+  <div id="stats" class="stats"></div>
+  <input id="file" type="file" accept=".pcap,.pcapng,.cap,application/vnd.tcpdump.pcap,application/octet-stream" hidden>
+</header>
+
+<main id="main">
+  <div id="empty" class="empty">
+    <div>选择或分享一个 <b>.pcap / .pcapng</b> 文件开始分析</div>
+    <div class="sub">本工具在本机离线分析，抓包不会上传</div>
+  </div>
+  <div id="diagram"></div>
+</main>
+
+<div id="busy" class="busy hidden"><div class="spinner"></div><div id="busyText">正在分析抓包…</div></div>
+
+<div id="sheet" class="sheet hidden">
+  <div class="sheet-bar"><span id="sheetTitle">关键参数</span><button id="sheetClose" class="ghost">关闭</button></div>
+  <div id="sheetBody" class="sheet-body"></div>
+</div>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-bar"><span id="modalTitle">详情</span><button id="modalClose" class="ghost">关闭</button></div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
+</div>
+
+<script>window.__PREVIEW_DATA__ = null;</script>
+<script src="app.js"></script>
+</body>
+</html>

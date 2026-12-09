@@ -83,11 +83,35 @@ jobs:
           retention-days: 90
           compression-level: 0
 
+  # Android APK（协议分析移动端）：Chaquopy 内嵌 CPython + WebView，横屏双泳道
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+      - name: Build APK (Chaquopy)
+        run: gradle -p mobile/android assembleDebug --no-daemon --stacktrace
+      - name: Rename APK
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk CryptoAnalysisTool-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CryptoAnalysisTool-android-apk
+          path: CryptoAnalysisTool-android.apk
+          retention-days: 90
+          compression-level: 0
+
   # 两个平台构建成功后发布到 GitHub Release，方便直接下载：
   #   - 推送到 main：更新滚动发布 latest-build（资源覆盖，永远是最新构建）
   #   - 推送 v* 标签：发布对应版本
   release:
-    needs: [linux-x86_64, windows-x64]
+    needs: [linux-x86_64, windows-x64, android-apk]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     permissions:

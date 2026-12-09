@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.linx.cryptoanalysis'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.linx.cryptoanalysis"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "2.2"
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    // 把 mobile/web 拷进 assets/web（避免在仓库里重复一份）
+    sourceSets {
+        main {
+            assets.srcDirs += file("$buildDir/generated/webassets")
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def copyWebAssets = tasks.register("copyWebAssets", Copy) {
+    from rootProject.file("../web")
+    into file("$buildDir/generated/webassets/web")
+}
+tasks.named("preBuild").configure { dependsOn(copyWebAssets) }
+
+chaquopy {
+    defaultConfig {
+        // Ubuntu runner 自带 python3；也可通过 -Pchaquopy.buildPython=python3.11 指定
+        buildPython project.findProperty("chaquopy.buildPython") ?: "python3"
+        pip {
+            install "scapy==2.7.0"
+            install "gmssl==3.2.2"
+            install "cryptography"
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            // 复用仓库根目录的 modules/（协议分析纯 Python 模块）
+            srcDirs = [rootProject.file("../.."), file("src/main/python")]
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

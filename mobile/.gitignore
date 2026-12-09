@@ -1,0 +1,6 @@
+# 生成物 / 构建缓存（Android 与预览页不入库）
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+preview/

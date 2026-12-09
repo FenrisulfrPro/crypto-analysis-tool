@@ -14,6 +14,15 @@ MAX_BYTES = 160 * 1024 * 1024      # 160MB 上限（超过给出提示）
 MAX_SESSIONS = 30                   # 会话下拉上限
 MAX_EVENTS = 200                    # 单会话消息上限（set_to_events 内已限 120）
 
+# Android 上没有 netlink 权限，而 scapy.arch 在导入时会调用 _set_conf_sockets()
+# 枚举网卡 → PermissionError。这里在任何 scapy 子模块导入前先把它置空。
+# （本工具只做离线 pcap 解析，不需要套接字/网卡枚举）
+try:
+    import scapy.config as _scapy_config
+    _scapy_config._set_conf_sockets = lambda *a, **k: None
+except Exception:
+    pass
+
 from . import packet_parser, handshake_view, cert_html, mobile_view  # noqa: E402
 
 
@@ -86,7 +95,7 @@ def analyze_file(path):
         return {"ok": False, "error": "文件 %d MB 超过手机端上限 %d MB，请在电脑端分析"
                 % (size // (1024 * 1024), MAX_BYTES // (1024 * 1024))}
     try:
-        from scapy.all import rdpcap
+        from scapy.utils import rdpcap
         pkts = rdpcap(path)
     except Exception as e:
         return {"ok": False, "error": "解析抓包失败：%s" % e}

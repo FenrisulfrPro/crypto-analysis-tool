@@ -13,7 +13,11 @@ import hashlib
 import struct
 from collections import OrderedDict
 
-from scapy.all import IP, IPv6, TCP, UDP, ICMP, ARP, DNS, Raw
+from scapy.layers.inet import IP, TCP, UDP, ICMP
+from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import ARP
+from scapy.layers.dns import DNS
+from scapy.packet import Raw
 
 try:
     from modules import tls_parser as _tl

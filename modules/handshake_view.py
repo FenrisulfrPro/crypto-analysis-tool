@@ -19,7 +19,8 @@
 #    "no": int|None,    # 原始包号（若有）
 #    "ts": float|None}
 
-from scapy.all import IP, IPv6, TCP
+from scapy.layers.inet import IP, TCP
+from scapy.layers.inet6 import IPv6
 
 import re as _re
 

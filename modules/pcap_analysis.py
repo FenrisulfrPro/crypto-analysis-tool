@@ -7,7 +7,12 @@
 import struct
 from collections import Counter, OrderedDict
 
-from scapy.all import rdpcap, IP, IPv6, TCP, UDP, ICMP, ARP, DNS, Raw
+from scapy.layers.inet import IP, TCP, UDP, ICMP
+from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import ARP
+from scapy.layers.dns import DNS
+from scapy.packet import Raw
+from scapy.utils import rdpcap
 
 from modules import tls_parser, packet_parser
 

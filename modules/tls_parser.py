@@ -11,7 +11,10 @@ import struct
 import re
 from collections import Counter, OrderedDict, defaultdict
 
-from scapy.all import rdpcap, IP, IPv6, TCP, UDP, ARP
+from scapy.layers.inet import IP, TCP, UDP
+from scapy.layers.inet6 import IPv6
+from scapy.layers.l2 import ARP
+from scapy.utils import rdpcap
 
 try:
     from cryptography import x509

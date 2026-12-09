@@ -34,6 +34,7 @@
       showEmpty(true);
       setBusy(false);
       $("sessions").disabled = true;
+      $("sessions").classList.add("hidden");
       $("btnSummary").disabled = true;
       if (d && d.error) alert(d.error);
       return;
@@ -51,6 +52,8 @@
       sel.appendChild(opt);
     });
     sel.value = state.cur;
+    // 只有 1 个会话时隐藏选择器（多会话才有切换意义）
+    sel.classList.toggle("hidden", d.sessions.length <= 1);
     showSession(state.cur);
     setBusy(false);
   }
@@ -168,6 +171,7 @@
     render();
   } else {
     $("sessions").disabled = true;
+    $("sessions").classList.add("hidden");
     $("btnSummary").disabled = true;
     showEmpty(true);
   }

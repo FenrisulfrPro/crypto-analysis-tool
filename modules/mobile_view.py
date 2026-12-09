@@ -8,10 +8,7 @@ from html import escape
 
 
 def _note(e):
-    parts = ["客户端发送" if e.get("dir") == "c->s" else "服务端发送"]
-    if e.get("no") is not None:
-        parts.append("包 #%s" % e["no"])
-    return " · ".join(parts)
+    return "客户端发送" if e.get("dir") == "c->s" else "服务端发送"
 
 
 def diagram_html(client, server, events, event_certs=None):
@@ -42,10 +39,12 @@ def diagram_html(client, server, events, event_certs=None):
             btns.append('<button class="btn cert" data-ev="%d" data-cert="%d">%s</button>'
                         % (i, ci, escape(str(label))))
         btns_html = ('<div class="c-btns">%s</div>' % "".join(btns)) if btns else ""
+        no = e.get("no")
+        pktno = ('<span class="pktno">#%s</span>' % escape(str(no))) if no is not None else ""
         card = ('<div class="card" data-ev="%d">'
-                '<div class="c-title">%s</div><div class="c-detail">%s</div>'
+                '<div class="c-title">%s%s</div><div class="c-detail">%s</div>'
                 '<div class="c-note">%s</div>%s</div>'
-                % (i, title, detail, escape(_note(e)), btns_html))
+                % (i, pktno, title, detail, escape(_note(e)), btns_html))
         is_c = (d == "c->s")
         out.append('<div class="row %s">'
                    '<div class="cell left">%s</div>'

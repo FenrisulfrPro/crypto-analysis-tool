@@ -168,3 +168,11 @@ main { flex: 1 1 auto; position: relative; overflow: hidden; }
   white-space: nowrap;
 }
 #sessionTabs .tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+
+/* 卡片标题前的真实包号徽标（Wireshark 对照用） */
+.pktno {
+  display: inline-block; margin-right: 5px; padding: 0 4px;
+  background: #e2e8f0; color: #334155; border-radius: 4px;
+  font-family: Consolas, 'Courier New', monospace; font-size: 10.5px; font-weight: 700;
+}

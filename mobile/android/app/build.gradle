@@ -24,6 +24,11 @@ android {
             assets.srcDirs += file("$buildDir/generated/webassets")
         }
     }
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

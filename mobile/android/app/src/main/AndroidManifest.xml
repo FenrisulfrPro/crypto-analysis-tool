@@ -3,6 +3,7 @@
 
     <application
         android:allowBackup="false"
+        android:extractNativeLibs="true"
         android:label="密码分析工具"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">

@@ -75,6 +75,13 @@ def _install_scapy_offline_stub():
     m.conf = _sc.conf
     sys.modules["scapy.route"] = m
     _sc.conf.route = _Route()
+
+    m6 = types.ModuleType("scapy.route6")
+    m6.Route6 = _Route
+    m6.conf = _sc.conf
+    sys.modules["scapy.route6"] = m6
+    _sc.conf.route6 = _Route()
+
     _sc.conf.ifaces = _Ifaces()
 
 

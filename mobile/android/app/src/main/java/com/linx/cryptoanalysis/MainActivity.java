@@ -84,7 +84,18 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
-                return loader.shouldInterceptRequest(req.getUrl());
+                WebResourceResponse r = loader.shouldInterceptRequest(req.getUrl());
+                if (r != null) {
+                    // 禁用 WebView 资源缓存，避免 App 更新后仍加载旧的 app.js/css
+                    java.util.Map<String, String> h = r.getResponseHeaders();
+                    if (h == null) {
+                        h = new java.util.HashMap<>();
+                    }
+                    h.put("Cache-Control", "no-store, no-cache, must-revalidate");
+                    h.put("Pragma", "no-cache");
+                    r.setResponseHeaders(h);
+                }
+                return r;
             }
 
             @Override

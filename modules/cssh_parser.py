@@ -564,30 +564,33 @@ def _derive_sign_raw(sig_der):
         return None
 
 
+def _pub_point_ints(pub_hex):
+    """'04||X||Y'(130) / 'x||y'(128) → (x, y) int；非法返回 None。"""
+    t = str(pub_hex or "").strip()
+    if len(t) == 130 and t[:2].lower() == "04":
+        t = t[2:]
+    if len(t) != 128:
+        return None
+    try:
+        return int(t[:64], 16), int(t[64:], 16)
+    except ValueError:
+        return None
+
+
 def _sm2_verify(sign_der, message, pubkey_hex):
-    """SM2 验签（默认用户标识 1234567812345678）。返回 (ok, detail)。
-
-    公钥统一走 sm2_sm3.new_sm2（按 128 字符 x||y 存放并规避 gmssl 的
-    public_key.lstrip("04") 缺陷——该缺陷会把 "044d…" 这类公钥剥成奇数长度，
-    导致验签抛 "Odd-length string"；tp10ssh04.pcap 实测）。"""
+    """SM2 验签（纯 Python 实现，移动端不依赖 gmssl/Cryptodome）。返回 (ok, detail)。"""
     try:
-        from .sm2_sm3 import new_sm2 as _new_sm2
-    except Exception:
-        return None, "未安装 gmssl 库，无法验签（pip install gmssl）"
-    raw = _derive_sign_raw(sign_der)
-    if not raw:
-        return None, "签名值不是 DER 编码（r,s）"
-    if not pubkey_hex:
-        return None, "未能从签名证书提取 SM2 公钥点"
+        from . import gm_sm2 as _g
+    except Exception as e:  # noqa: BLE001
+        return None, "SM2 验签实现不可用：%s" % e
+    pt = _pub_point_ints(pubkey_hex)
+    if pt is None:
+        return None, "未能从凭证提取 SM2 公钥点"
     try:
-        sm2 = _new_sm2(pubkey_hex)
-        ok = sm2.verify_with_sm3(raw.hex(), message)
-        return bool(ok), "通过" if ok else "失败"
-    except Exception as e:
+        ok = _g.sm2_verify(pt, message, bytes(sign_der))
+        return bool(ok), ("通过" if ok else "失败")
+    except Exception as e:  # noqa: BLE001
         return None, "验签异常：%s" % e
-
-
-# ------------------------------------------------------------- 主入口
 
 
 def analyze_cssh(pkts):

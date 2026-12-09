@@ -231,6 +231,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setOrientation(String mode) {
+            Log.i(TAG, "setOrientation: " + mode);
+            runOnUiThread(() -> {
+                if ("landscape".equals(mode)) {
+                    setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                } else {
+                    setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void log(String msg) {
             Log.i(TAG, "js: " + msg);
         }

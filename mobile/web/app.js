@@ -128,6 +128,23 @@
   });
   $("sheetClose").addEventListener("click", () => $("sheet").classList.add("hidden"));
   $("btnClear").addEventListener("click", clearView);
+
+  // 横竖屏切换：调用 Android 原生旋转；网页/预览下仅更新按钮文字
+  function isLandscape() {
+    return window.matchMedia("(orientation: landscape)").matches || (innerWidth > innerHeight);
+  }
+  function updateRotateLabel() {
+    $("btnRotate").textContent = isLandscape() ? "竖屏" : "横屏";
+  }
+  $("btnRotate").addEventListener("click", () => {
+    const target = isLandscape() ? "portrait" : "landscape";
+    if (window.AndroidApi && window.AndroidApi.setOrientation) {
+      window.AndroidApi.setOrientation(target);
+    }
+    setTimeout(updateRotateLabel, 400);
+  });
+  window.addEventListener("resize", updateRotateLabel);
+  updateRotateLabel();
   $("modalClose").addEventListener("click", () => $("modal").classList.add("hidden"));
   $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("modal").classList.add("hidden"); });
 
